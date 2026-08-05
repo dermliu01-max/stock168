@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>股票期貨 多部位 槓桿・保證金 計算</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;700&family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --ink:#16202C; --sub:#5B6572; --faint:#9AA3AE; --line:#E3E7EB;
+    --green:#1E8A6E; --amber:#B07A1E; --red:#D6403A;
+    --mono:'IBM Plex Mono',ui-monospace,monospace;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; min-height:100vh; background:#F1F3F5; color:var(--ink);
+    font-family:'Noto Sans TC',system-ui,sans-serif; padding:20px 14px 40px;
+  }
+  .wrap{max-width:520px; margin:0 auto}
+  .eyebrow{font-size:11px; letter-spacing:3px; color:#8A93A0; font-weight:500}
+  .titlebar{display:flex; justify-content:space-between; align-items:flex-end; margin-bottom:18px}
+  h1{font-size:24px; font-weight:900; margin:2px 0 0}
+  .toolbtns{display:flex; gap:8px}
+  .tbtn{
+    border:1.5px solid #D8DDE3; background:#FFF; color:var(--sub); cursor:pointer;
+    font-size:12px; font-weight:700; font-family:inherit; padding:7px 12px; border-radius:8px;
+    white-space:nowrap;
+  }
+  .tbtn:hover{border-color:var(--ink); color:var(--ink)}
+  .tbtn.reset:hover{border-color:var(--red); color:var(--red)}
+  #saveHint{font-size:11px; color:var(--faint); margin:-10px 0 14px; min-height:14px}
+  .card{background:#FFF; border:1px solid var(--line); border-radius:14px; padding:18px 16px; margin-bottom:16px}
+  .grid2{display:grid; grid-template-columns:1fr 1fr; gap:0 12px}
+  .grid3{display:grid; grid-template-columns:1fr 1fr 1fr; gap:0 10px}
+  label{display:block; margin-bottom:12px}
+  .lbl{font-size:12px; letter-spacing:1px; color:var(--sub); margin-bottom:5px}
+  .lbl span{color:var(--faint)}
+  input[type=number],input[type=text]{
+    width:100%; font-size:18px; font-weight:600; font-family:var(--mono);
+    padding:9px 11px; border:1.5px solid #D8DDE3; border-radius:8px;
+    background:#FFF; color:var(--ink); outline:none;
+  }
+  input[type=text]{font-family:'Noto Sans TC',sans-serif; font-size:15px}
+  input:focus{border-color:var(--ink)}
+  .seg{display:flex; gap:8px; margin-bottom:12px}
+  .seg button{
+    flex:1; padding:9px 0; border-radius:8px; font-size:12.5px; font-weight:700;
+    border:1.5px solid #D8DDE3; background:#FFF; color:var(--sub); cursor:pointer;
+    font-family:inherit;
+  }
+  .seg button.on{border-color:var(--ink); background:var(--ink); color:#FFF}
+  .pos{background:#FAFBFC; border:1px solid var(--line); border-radius:12px; padding:14px 14px 4px; margin-bottom:12px}
+  .pos-head{display:flex; justify-content:space-between; align-items:center; margin-bottom:10px}
+  .pos-tag{font-size:11px; letter-spacing:2px; font-weight:700; color:#8A93A0; font-family:var(--mono)}
+  .pl-badge{font-family:var(--mono); font-size:12px; font-weight:700; margin-left:auto; margin-right:8px}
+  .del{border:none; background:none; color:var(--faint); font-size:13px; cursor:pointer; padding:4px 6px; font-family:inherit}
+  .del:hover{color:var(--red)}
+  .addbtn{
+    width:100%; padding:13px 0; border-radius:12px; border:1.5px dashed #B8C0C9;
+    background:none; color:var(--sub); font-size:14px; font-weight:700; cursor:pointer;
+    font-family:inherit; margin-bottom:16px;
+  }
+  .addbtn:hover{border-color:var(--ink); color:var(--ink)}
+  .levhead{display:flex; justify-content:space-between; align-items:baseline; margin-bottom:10px}
+  .levhead .t{font-size:13px; color:var(--sub); font-weight:500}
+  #levVal{font-family:var(--mono); font-size:34px; font-weight:700}
+  #levVal small{font-size:16px}
+  .gauge{position:relative; height:14px; background:#EBEEF1; border-radius:7px; overflow:hidden}
+  .gauge .target{position:absolute; top:0; bottom:0; background:#CDEADF}
+  .gauge .danger{position:absolute; top:0; bottom:0; right:0; background:#F6D9D6}
+  .gauge .needle{position:absolute; top:-1px; bottom:-1px; width:3px; border-radius:2px; transition:left .25s}
+  .scale{display:flex; justify-content:space-between; font-size:11px; color:var(--faint); margin-top:5px; font-family:var(--mono)}
+  .scale .mid{color:var(--green); font-weight:700}
+  #levMsg{margin-top:10px; font-size:13px; font-weight:500}
+  .row{display:flex; justify-content:space-between; align-items:baseline; padding:9px 0; border-bottom:1px dashed var(--line)}
+  .row:last-child{border-bottom:none}
+  .row .k{font-size:13px; color:var(--sub)}
+  .row .v{font-family:var(--mono); font-size:15px; font-weight:500}
+  .row .v.big{font-size:20px; font-weight:700}
+  .dark{background:var(--ink); color:#FFF; border:none}
+  .dark .cap{font-size:12px; letter-spacing:2px; color:#8A93A0; margin-bottom:10px}
+  .dark .grid3v{display:grid; grid-template-columns:1fr 1fr 1fr; gap:10px}
+  .cell{background:#212D3B; border-radius:10px; padding:12px 12px}
+  .cell .t{font-size:12px; color:var(--faint)}
+  .cell .n{font-family:var(--mono); font-size:17px; font-weight:700; margin-top:2px}
+  .cell .n small{font-size:11px; font-weight:500}
+  .cell .add{font-family:var(--mono); font-size:11px; margin-top:3px; color:#7FB8A2}
+  .note{font-size:11.5px; color:#8A93A0; margin-top:12px; line-height:1.6}
+  .subtable .row .k{font-size:12.5px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="eyebrow">STOCK FUTURES · PORTFOLIO</div>
+  <div class="titlebar">
+    <h1>股票期貨 多部位 槓桿計算</h1>
+    <div class="toolbtns">
+      <button class="tbtn" onclick="exportData()">匯出</button>
+      <button class="tbtn" onclick="document.getElementById('importFile').click()">匯入</button>
+      <button class="tbtn reset" onclick="resetAll()">清除</button>
+    </div>
+  </div>
+  <input type="file" id="importFile" accept=".json,application/json" style="display:none" onchange="importData(event)"></input>
+  <div id="saveHint"></div>
+
+  <div class="grid2" style="margin-bottom:4px">
+    <label><div class="lbl">帳戶權益總值<span>（元）</span></div>
+      <input type="number" id="equity" value="200000" step="1000" min="0" inputmode="numeric"></label>
+    <label><div class="lbl">累積入金總額<span>（元）</span></div>
+      <input type="number" id="deposit" value="0" step="10000" min="0" inputmode="numeric"></label>
+  </div>
+  <div id="depHint" style="font-size:11.5px; margin:-4px 0 16px; min-height:16px; line-height:1.5"></div>
+
+  <div id="posList"></div>
+  <button class="addbtn" onclick="addPos()">＋ 新增一檔股期</button>
+
+  <div class="card">
+    <div class="levhead">
+      <span class="t">合計槓桿</span>
+      <span id="levVal">0.00<small> 倍</small></span>
+    </div>
+    <div class="gauge">
+      <div class="target" id="gTarget"></div>
+      <div class="danger" id="gDanger"></div>
+      <div class="needle" id="gNeedle"></div>
+    </div>
+    <div class="scale"><span>0</span><span class="mid">1.5–2.0 目標</span><span>7.4 滿倉</span></div>
+    <div id="levMsg"></div>
+  </div>
+
+  <div class="card" style="padding-top:8px;padding-bottom:14px">
+    <div class="row"><span class="k">部位名目價值 合計</span><span class="v big" id="oNotional">–</span></div>
+    <div class="row"><span class="k">建立成本 合計</span><span class="v" id="oCost">–</span></div>
+    <div class="row"><span class="k">未實現損益 合計</span><span class="v" id="oPnl">–</span></div>
+    <div class="row"><span class="k">帳戶總損益（權益 − 入金）</span><span class="v" id="oAcct">–</span></div>
+    <div class="row"><span class="k">原始保證金 合計</span><span class="v" id="oIM">–</span></div>
+    <div class="row"><span class="k">維持保證金 合計</span><span class="v" id="oMM">–</span></div>
+    <div class="row"><span class="k">風險指標（權益 ÷ 原始保證金）</span><span class="v" id="oRisk">–</span></div>
+    <div class="row"><span class="k">整體可承受跌幅（全部位同跌，概算）</span><span class="v" id="oDrop">–</span></div>
+    <div id="perPos" class="subtable"></div>
+  </div>
+
+  <div class="card dark">
+    <div class="cap">維持目標槓桿所需權益（括號＝還需補入）</div>
+    <div class="grid3v">
+      <div class="cell"><div class="t">1 倍</div><div class="n"><span id="oEq10">–</span></div><div class="add" id="oAdd10"></div></div>
+      <div class="cell"><div class="t">1.5 倍</div><div class="n"><span id="oEq15">–</span></div><div class="add" id="oAdd15"></div></div>
+      <div class="cell"><div class="t">2 倍</div><div class="n"><span id="oEq20">–</span></div><div class="add" id="oAdd20"></div></div>
+    </div>
+    <div class="note">各檔保證金率依期交所風險級距不同（多為 13.5%／16.2%／20.25%），維持保證金約為原始的 76.7%。實際數值以期貨商公告與即時風險指標為準；可承受跌幅假設所有部位同幅度下跌、保證金固定概算。輸入內容會自動儲存在此裝置的瀏覽器中；可用「匯出」備份成檔案，或在另一台裝置「匯入」還原。</div>
+  </div>
+</div>
+
+<script>
+  const KEY = "sf_lev_calc_v1";
+  const fmt = (n, d = 0) => n.toLocaleString("zh-TW", { minimumFractionDigits: d, maximumFractionDigits: d });
+  const GMAX = 7.5;
+  const pct = v => Math.min(100, v / GMAX * 100) + "%";
+  const $ = id => document.getElementById(id);
+
+  let positions = [];
+  let uid = 0;
+  let canStore = true;
+  try { localStorage.setItem("_t", "1"); localStorage.removeItem("_t"); }
+  catch (e) { canStore = false; }
+
+  function save() {
+    if (!canStore) return;
+    try {
+      localStorage.setItem(KEY, JSON.stringify({
+        equity: $("equity").value, deposit: $("deposit").value, positions: positions
+      }));
+      const t = new Date();
+      $("saveHint").textContent = "已自動儲存 " +
+        t.getHours().toString().padStart(2,"0") + ":" + t.getMinutes().toString().padStart(2,"0") + ":" + t.getSeconds().toString().padStart(2,"0");
+    } catch (e) {}
+  }
+
+  function load() {
+    if (!canStore) {
+      $("saveHint").textContent = "此環境不支援記憶功能（存成檔案後用瀏覽器開啟即可自動記憶）";
+      return false;
+    }
+    try {
+      const raw = localStorage.getItem(KEY);
+      if (!raw) return false;
+      const d = JSON.parse(raw);
+      $("equity").value = d.equity || 200000;
+      $("deposit").value = d.deposit || 0;
+      positions = (d.positions || []).map(p => Object.assign(
+        { name:"", cost:100, price:100, lots:1, mult:2000, imRate:13.5, mmRate:10.35 }, p, { id: ++uid }));
+      return positions.length > 0;
+    } catch (e) { return false; }
+  }
+
+  function resetAll() {
+    if (!confirm("確定要清除所有部位與已儲存的資料？")) return;
+    if (canStore) { try { localStorage.removeItem(KEY); } catch (e) {} }
+    positions = []; uid = 0;
+    $("equity").value = 200000;
+    $("deposit").value = 0;
+    addPos();
+    $("saveHint").textContent = "已清除";
+  }
+
+  function exportData() {
+    const payload = {
+      app: "sf_lev_calc", version: 1,
+      exportedAt: new Date().toISOString(),
+      equity: parseFloat($("equity").value) || 0,
+      deposit: parseFloat($("deposit").value) || 0,
+      positions: positions.map(p => ({
+        name: p.name, cost: p.cost, price: p.price, lots: p.lots,
+        mult: p.mult, imRate: p.imRate, mmRate: p.mmRate
+      }))
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    const d = new Date();
+    const stamp = d.getFullYear() + String(d.getMonth()+1).padStart(2,"0") + String(d.getDate()).padStart(2,"0")
+                + "_" + String(d.getHours()).padStart(2,"0") + String(d.getMinutes()).padStart(2,"0");
+    a.href = url;
+    a.download = "股期槓桿_" + stamp + ".json";
+    document.body.appendChild(a); a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    $("saveHint").textContent = "已匯出檔案 " + a.download;
+  }
+
+  function importData(ev) {
+    const file = ev.target.files && ev.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = function(e) {
+      try {
+        const d = JSON.parse(e.target.result);
+        if (!d || !Array.isArray(d.positions)) throw new Error("格式不符");
+        $("equity").value = d.equity != null ? d.equity : 200000;
+        $("deposit").value = d.deposit != null ? d.deposit : 0;
+        uid = 0;
+        positions = d.positions.map(p => Object.assign(
+          { name:"", cost:100, price:100, lots:1, mult:2000, imRate:13.5, mmRate:10.35 }, p, { id: ++uid }));
+        if (positions.length === 0) addPos();
+        render();
+        $("saveHint").textContent = "已從檔案匯入 " + positions.length + " 檔部位";
+      } catch (err) {
+        alert("匯入失敗：無法讀取此檔案（" + err.message + "）。請確認是本工具匯出的 JSON 檔。");
+      }
+    };
+    reader.readAsText(file);
+    ev.target.value = "";  // 允許重複匯入同一檔
+  }
+
+  function addPos(p) {
+    positions.push(Object.assign(
+      { id: ++uid, name: "", cost: 100, price: 100, lots: 1, mult: 2000, imRate: 13.5, mmRate: 10.35 }, p));
+    render();
+  }
+  function delPos(id) {
+    positions = positions.filter(p => p.id !== id);
+    render();
+  }
+  function setMult(id, v) {
+    const p = positions.find(p => p.id === id);
+    p.mult = v; render();
+  }
+  function upd(id, key, val, min) {
+    const p = positions.find(p => p.id === id);
+    p[key] = key === "name" ? val : Math.max(min, parseFloat(val) || 0);
+    calc();
+  }
+
+  function render() {
+    $("posList").innerHTML = positions.map((p, i) => `
+      <div class="pos">
+        <div class="pos-head">
+          <span class="pos-tag">部位 ${String(i + 1).padStart(2, "0")}</span>
+          <span class="pl-badge" id="pl_${p.id}"></span>
+          <button class="del" onclick="delPos(${p.id})">移除 ✕</button>
+        </div>
+        <label><div class="lbl">名稱<span>（選填）</span></div>
+          <input type="text" value="${p.name.replace(/"/g,"&quot;")}" placeholder="例：台積電期"
+            oninput="upd(${p.id},'name',this.value,0)"></label>
+        <div class="grid3">
+          <label><div class="lbl">成本價<span>元</span></div>
+            <input type="number" value="${p.cost}" step="0.5" min="0" inputmode="decimal"
+              oninput="upd(${p.id},'cost',this.value,0)"></label>
+          <label><div class="lbl">現價<span>元</span></div>
+            <input type="number" value="${p.price}" step="0.5" min="0" inputmode="decimal"
+              oninput="upd(${p.id},'price',this.value,0)"></label>
+          <label><div class="lbl">口數</div>
+            <input type="number" value="${p.lots}" step="1" min="1" inputmode="numeric"
+              oninput="upd(${p.id},'lots',this.value,1)"></label>
+        </div>
+        <div class="grid2">
+          <label><div class="lbl">原始金率<span>%</span></div>
+            <input type="number" value="${p.imRate}" step="0.05" min="0" inputmode="decimal"
+              oninput="upd(${p.id},'imRate',this.value,0)"></label>
+          <label><div class="lbl">維持金率<span>%</span></div>
+            <input type="number" value="${p.mmRate}" step="0.05" min="0" inputmode="decimal"
+              oninput="upd(${p.id},'mmRate',this.value,0)"></label>
+        </div>
+        <div class="seg">
+          <button class="${p.mult === 2000 ? "on" : ""}" onclick="setMult(${p.id},2000)">2,000 股</button>
+          <button class="${p.mult === 100 ? "on" : ""}" onclick="setMult(${p.id},100)">小型 100 股</button>
+        </div>
+      </div>`).join("");
+    calc();
+  }
+
+  function calc() {
+    const equity = Math.max(0, parseFloat($("equity").value) || 0);
+    let notional = 0, im = 0, mm = 0, costTotal = 0, pnlTotal = 0;
+    const rows = positions.map((p, i) => {
+      const n = p.price * p.mult * p.lots;
+      const c = p.cost * p.mult * p.lots;
+      const pl = n - c;
+      notional += n;
+      costTotal += c;
+      pnlTotal += pl;
+      im += n * p.imRate / 100;
+      mm += n * p.mmRate / 100;
+      return { name: p.name || `部位 ${i + 1}`, n, c, pl, id: p.id };
+    });
+
+    // 各部位損益標籤
+    rows.forEach(r => {
+      const el = $("pl_" + r.id);
+      if (!el) return;
+      if (r.c === 0) { el.textContent = ""; return; }
+      const pctp = r.c > 0 ? r.pl / r.c * 100 : 0;
+      const sign = r.pl >= 0 ? "+" : "−";
+      el.textContent = sign + fmt(Math.abs(r.pl)) + "（" + sign + fmt(Math.abs(pctp), 1) + "%）";
+      el.style.color = r.pl >= 0 ? "var(--red)" : "var(--green)";
+    });
+
+    const lev = equity > 0 ? notional / equity : 0;
+    const riskIdx = im > 0 ? equity / im * 100 : 0;
+    const dropAmt = equity - mm;
+    const dropPct = notional > 0 ? dropAmt / notional * 100 : 0;
+
+    const inTarget = lev >= 1.5 && lev <= 2.0;
+    const color = lev > 3 ? "var(--red)" : inTarget ? "var(--green)" : "var(--amber)";
+
+    $("levVal").innerHTML = lev.toFixed(2) + "<small> 倍</small>";
+    $("levVal").style.color = color;
+    $("gTarget").style.left = pct(1.5);
+    $("gTarget").style.width = "calc(" + pct(2.0) + " - " + pct(1.5) + ")";
+    $("gDanger").style.left = pct(6);
+    $("gNeedle").style.left = pct(lev);
+    $("gNeedle").style.background = color;
+    $("levMsg").style.color = color;
+    $("levMsg").textContent = positions.length === 0 ? "" : inTarget ? "" :
+      (lev < 1.5 ? "槓桿低於目標，可加碼或減少入金" : "槓桿高於目標，建議補資金或減少口數");
+
+    $("oNotional").textContent = fmt(notional) + " 元";
+    $("oCost").textContent = fmt(costTotal) + " 元";
+    if (costTotal > 0) {
+      const sign = pnlTotal >= 0 ? "+" : "−";
+      $("oPnl").textContent = sign + fmt(Math.abs(pnlTotal)) + " 元（" + sign + fmt(Math.abs(pnlTotal / costTotal * 100), 1) + "%）";
+      $("oPnl").style.color = pnlTotal >= 0 ? "var(--red)" : "var(--green)";
+    } else {
+      $("oPnl").textContent = "–"; $("oPnl").style.color = "var(--ink)";
+    }
+    // 帳戶總損益（權益 − 入金）
+    const deposit = Math.max(0, parseFloat($("deposit").value) || 0);
+    if (deposit > 0) {
+      const acct = equity - deposit;
+      const sg = acct >= 0 ? "+" : "−";
+      $("oAcct").textContent = sg + fmt(Math.abs(acct)) + " 元（" + sg + fmt(Math.abs(acct / deposit * 100), 1) + "%）";
+      $("oAcct").style.color = acct >= 0 ? "var(--red)" : "var(--green)";
+      // 驗算：權益 應 ≈ 入金 + 未實現損益
+      const expect = deposit + pnlTotal;
+      const gap = equity - expect;
+      if (costTotal > 0) {
+        const near = Math.abs(gap) <= Math.max(5000, deposit * 0.01);
+        $("depHint").style.color = near ? "var(--green)" : "var(--amber)";
+        $("depHint").textContent = near
+          ? "✓ 驗算相符：入金 + 未實現損益 ≈ 權益總值"
+          : "驗算差異 " + (gap >= 0 ? "+" : "−") + fmt(Math.abs(gap)) + " 元（入金 + 未實現損益 = " + fmt(expect) + "，可能來自已實現損益或手續費，也可能是成本價／口數輸入有誤）";
+      } else { $("depHint").textContent = ""; }
+    } else {
+      $("oAcct").textContent = "–"; $("oAcct").style.color = "var(--ink)";
+      $("depHint").textContent = "";
+    }
+
+    $("oIM").textContent = fmt(im) + " 元";
+    $("oMM").textContent = fmt(mm) + " 元";
+    $("oRisk").textContent = im > 0 ? fmt(riskIdx, 1) + " %" : "–";
+    $("oRisk").style.color = im > 0 && riskIdx < 100 ? "var(--red)" : "var(--ink)";
+    if (notional === 0) {
+      $("oDrop").textContent = "–"; $("oDrop").style.color = "var(--ink)";
+    } else if (dropAmt > 0) {
+      $("oDrop").textContent = "約 " + fmt(Math.min(dropPct, 99.9), 1) + " %（" + fmt(dropAmt) + " 元）";
+      $("oDrop").style.color = "var(--green)";
+    } else {
+      $("oDrop").textContent = "已低於維持保證金";
+      $("oDrop").style.color = "var(--red)";
+    }
+
+    [[1.0,"10"],[1.5,"15"],[2.0,"20"]].forEach(([L, id]) => {
+      const need = notional / L;
+      $("oEq" + id).textContent = fmt(need);
+      const diff = need - equity;
+      $("oAdd" + id).textContent = notional === 0 ? "" :
+        (diff > 0 ? "還需補 " + fmt(diff) : "已達成 ✓");
+    });
+
+    $("perPos").innerHTML = rows.length < 2 ? "" :
+      `<div class="lbl" style="margin-top:12px">各檔名目價值</div>` +
+      rows.map(r => {
+        const sign = r.pl >= 0 ? "+" : "−";
+        const col = r.pl >= 0 ? "var(--red)" : "var(--green)";
+        return `<div class="row"><span class="k">${r.name}</span><span class="v">${fmt(r.n)}（${fmt(notional > 0 ? r.n / notional * 100 : 0, 1)}%）　<span style="color:${col}">${sign}${fmt(Math.abs(r.pl))}</span></span></div>`;
+      }).join("");
+
+    save();
+  }
+
+  $("equity").addEventListener("input", calc);
+  $("deposit").addEventListener("input", calc);
+
+  if (!load()) {
+    addPos();
+  }
+  render();
+</script>
+</body>
+</html>
